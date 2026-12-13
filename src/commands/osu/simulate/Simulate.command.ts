@@ -44,7 +44,7 @@ import { BeatmapUtils } from "@domain/osu/utils/BeatmapUtils";
     - 300s: \`n300=[integer]\` or \`[integer]x300\`
     - 100s: \`n100=[integer]\` or \`[integer]x100\`
     - 50s: \`n50=[integer]\` or \`[integer]x50\`
-    - Misses: \`miss=[integer]\` or \`[integer]m\`
+    - Misses: \`miss=[integer]\`, \`[integer]m\`, or \`[integer]xmiss\`
     - Gekis / 320s: \`gekis=[integer]\` or \`[integer]xgeki\`
     - Katus / 200s / tiny droplet misses: \`katus=[integer]\` or \`[integer]xkatu\`
     - Missed slider ends: \`sliderends=[integer]\` or \`[integer]xsliderends\`
@@ -68,7 +68,7 @@ import { BeatmapUtils } from "@domain/osu/utils/BeatmapUtils";
     "simulate bpm=240 ar10 od9.5 +HD",
     "simulate stable=true score=987654",
     "simulate https://osu.ppy.sh/scores/1234567890",
-    "simulate 4x100 1m",
+    "simulate 4x100 1xmiss",
 )
 @Category(ECommandCategory.Osu)
 @Command({
