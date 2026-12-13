@@ -5,6 +5,7 @@ export enum EScorePopulation {
 }
 
 export enum EScoreQuerySort {
+    Default = "Default",
     Accuracy = "Accuracy",
     Combo = "Combo",
     Misses = "Misses",

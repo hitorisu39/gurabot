@@ -29,9 +29,7 @@ export abstract class AbstractMapperScoresCommand extends AbstractOsuCommand {
     public async execute(ctx: CommandContext): Promise<void> {
         const target = await this.resolveTarget(ctx);
 
-        const [guildConfig, userConfig, mapper, { user, scores }] = await Promise.all([
-            ctx.guild ? this.guildService.get(ctx.guild.id) : null,
-            this.userService.get(ctx.author.id),
+        const [mapper, { user, scores }] = await Promise.all([
             this.osuService.user(this.mapper.unwrap(), target.mode, target.server),
             this.osuService.userWithScores({
                 nameOrID: target.query,
@@ -41,10 +39,6 @@ export abstract class AbstractMapperScoresCommand extends AbstractOsuCommand {
                 provider: target.server,
             }),
         ]);
-
-        const sizeOption = this.size.unwrapOr(
-            userConfig?.scoreListSize ?? guildConfig?.scoreListSize ?? EScoreListSize.Detailed,
-        );
 
         const populatedScores = await this.osuService.populateMaps(scores);
         const mapperScores = populatedScores.filter((score) =>
@@ -64,7 +58,7 @@ export abstract class AbstractMapperScoresCommand extends AbstractOsuCommand {
                 `are on maps by \`${mapper.username}\`:`,
             activeAttributes: [],
             scoreActions: target.scoreActions,
-            pageSize: sizeOption,
+            pageSize: this.size.unwrapOr(target.scoreListSize),
             page: 1,
         };
 
