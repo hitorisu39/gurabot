@@ -18,7 +18,7 @@ import { Grade, Score } from "@generated/adapter/types";
 import { Embed } from "@/core/discord/ui/Embed";
 import { ProviderMeta } from "@generated/adapter";
 import { BaseScoreEvaluator } from "@domain/osu/utils/BaseScoreEvaluator";
-import { EScoreListSize, EScoreQuerySort, ESortOrder } from "@domain/osu/enums/Score.enum";
+import { EScoreListSize, EScoreQuerySort } from "@domain/osu/enums/Score.enum";
 import { ScoreViewService } from "@/modules/osu/scores/ScoreView.service";
 import { ScoresViewDto } from "@domain/osu/views/Scores.view";
 import { scoreBestQueryLimit, scoreRecentQueryLimit } from "@domain/osu/configs/Score.config";
@@ -74,14 +74,12 @@ export abstract class AbstractRecentCommand extends AbstractOsuCommand {
             return;
         }
 
-        const evaluator = new BaseScoreEvaluator(
-            CommandOption.none<any>(),
-            this.mods,
-            this.index,
-            this.grade,
-            EScoreQuerySort.Date,
-            ESortOrder.Descending,
-        );
+        const evaluator = new BaseScoreEvaluator({
+            mods: this.mods,
+            index: this.index,
+            grade: this.grade,
+            defaultSort: EScoreQuerySort.Date,
+        });
 
         let finalScores = evaluator.filter(scores);
         finalScores = evaluator.sort(finalScores);

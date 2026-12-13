@@ -73,23 +73,16 @@ export abstract class AbstractRecentListCommand extends AbstractOsuCommand {
         const target = await this.resolveTarget(ctx);
         const passed = this.forcedPassed;
 
-        const guildConfig = ctx.guild ? await this.guildService.get(ctx.guild.id) : null;
-        const userConfig = await this.userService.get(ctx.author.id);
-
-        const sortOption = this.forcedSort ?? this.sort.unwrapOr(EScoreQuerySort.Date);
-        const orderOption = this.order.unwrapOr(ESortOrder.Descending);
-        const sizeOption = this.size.unwrapOr(
-            userConfig?.scoreListSize ?? guildConfig?.scoreListSize ?? EScoreListSize.Detailed,
-        );
-
-        const evaluator = new PopulatedScoreEvaluator(
-            this.query,
-            this.mods,
-            this.index,
-            this.grade,
-            sortOption,
-            orderOption,
-        );
+        const sizeOption = this.size.unwrapOr(target.scoreListSize);
+        const evaluator = new PopulatedScoreEvaluator({
+            query: this.query,
+            mods: this.mods,
+            index: this.index,
+            grade: this.grade,
+            sort: this.forcedSort ?? this.sort.unwrapUnchecked(),
+            order: this.order.unwrapOr(ESortOrder.Descending),
+            defaultSort: EScoreQuerySort.Date,
+        });
         const activeAttributes = evaluator.getActiveAttributes();
 
         const { user, scores } = await this.osuService.userWithScores({
@@ -135,7 +128,7 @@ export abstract class AbstractRecentListCommand extends AbstractOsuCommand {
             profile: user,
             scores: finalScores,
             displayQuery: evaluator.display(finalScores.length),
-            activeAttributes: activeAttributes,
+            activeAttributes,
             scoreActions: target.scoreActions,
             pageSize: sizeOption,
             page: 1,
