@@ -217,7 +217,7 @@ export class SimulateParametersParser {
             return;
         }
 
-        if ((match = token.match(/^(\d+)m$/i))) {
+        if ((match = token.match(/^(\d+)(?:m|xmiss)$/i))) {
             this.setStatistic(result, seen, "countMiss", this.parseInteger(match[1]!, "Miss count"), "Miss count");
             return;
         }
