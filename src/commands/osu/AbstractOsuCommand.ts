@@ -10,12 +10,14 @@ import { CommandOption } from "@domain/core/Command";
 import { BeatmapResolverService } from "@/modules/osu/BeatmapResolver.service";
 import { ChannelService } from "@/modules/channel/Channel.service";
 import { ProfileFormatter } from "@domain/osu/formatters/Profile.formatter";
+import { EScoreListSize } from "@domain/osu/enums/Score.enum";
 import { AbstractSessionCommand } from "../AbstractSessionCommand";
 
 export interface IResolvedOsuContext {
     mode: GameMode;
     server: AdapterProvider;
     scoreActions: boolean;
+    scoreListSize: EScoreListSize;
 }
 
 export interface IResolvedOsuTarget extends IResolvedOsuContext {
@@ -53,8 +55,10 @@ export abstract class AbstractOsuCommand extends AbstractSessionCommand {
     protected forcedServer?: AdapterProvider;
 
     protected async resolveContext(ctx: CommandContext): Promise<IResolvedOsuContext> {
-        const performer = await this.userService.get(ctx.author.id);
-        const guild = ctx.guild ? await this.guildService.get(ctx.guild.id) : null;
+        const [performer, guild] = await Promise.all([
+            this.userService.get(ctx.author.id),
+            ctx.guild ? this.guildService.get(ctx.guild.id) : null,
+        ]);
 
         const server =
             this.forcedServer ??
@@ -70,6 +74,7 @@ export abstract class AbstractOsuCommand extends AbstractSessionCommand {
             mode,
             server,
             scoreActions: performer?.scoreActions ?? true,
+            scoreListSize: performer?.scoreListSize ?? guild?.scoreListSize ?? EScoreListSize.Detailed,
         };
     }
 

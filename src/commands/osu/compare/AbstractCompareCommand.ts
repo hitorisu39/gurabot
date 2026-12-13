@@ -107,17 +107,14 @@ export abstract class AbstractCompareCommand extends AbstractOsuCommand {
                 `No scores found for **${user.username}** on this beatmap on ${ProviderMeta[target.server].name} (${target.mode}).`,
             );
 
-        const sortOption = this.sort.unwrapOr(EScoreQuerySort.PP);
-        const orderOption = this.order.unwrapOr(ESortOrder.Descending);
-
-        const evaluator = new BaseScoreEvaluator(
-            CommandOption.none<any>(),
-            this.mods,
-            this.index,
-            this.grade,
-            sortOption,
-            orderOption,
-        );
+        const evaluator = new BaseScoreEvaluator({
+            mods: this.mods,
+            index: this.index,
+            grade: this.grade,
+            sort: this.sort.unwrapUnchecked(),
+            order: this.order.unwrapOr(ESortOrder.Descending),
+            defaultSort: EScoreQuerySort.PP,
+        });
 
         scores = evaluator.filter(scores);
         scores = evaluator.sort(scores);

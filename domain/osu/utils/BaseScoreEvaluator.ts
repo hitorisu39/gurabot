@@ -15,20 +15,29 @@ import { DiscordFormatter } from "@domain/discord/formatters/Discord.formatter";
 import { dateRangeContains } from "@domain/utils/dateTimeUtils";
 import { ScoreUtils } from "./ScoreUtils";
 
-export class BaseScoreEvaluator<Q extends BaseScoreQueryDto = BaseScoreQueryDto> {
-    protected query: Q | null;
-    protected cleanedContent: string | null;
+interface IScoreEvaluatorOptions<Q extends BaseScoreQueryDto> {
+    query?: CommandOption<ICommandQueryData<Q>>;
+    mods: CommandOption<ICommandMods>;
+    index: CommandOption<ICommandRange>;
+    grade: CommandOption<Grade>;
+    sort?: EScoreQuerySort | null;
+    order?: ESortOrder;
+    defaultSort: EScoreQuerySort;
+}
 
-    constructor(
-        option: CommandOption<ICommandQueryData<Q>>,
-        protected mods: CommandOption<ICommandMods>,
-        protected indexOption: CommandOption<ICommandRange>,
-        protected gradeOption: CommandOption<Grade>,
-        protected sortType: EScoreQuerySort = EScoreQuerySort.PP,
-        protected order: ESortOrder = ESortOrder.Descending,
-    ) {
-        this.query = option.some() ? option.unwrap().data : null;
-        this.cleanedContent = option.some() ? option.unwrap().cleanedContent?.trim() || null : null;
+export class BaseScoreEvaluator<Q extends BaseScoreQueryDto = BaseScoreQueryDto> {
+    protected readonly query: Q | null;
+    protected readonly cleanedContent: string | null;
+    protected readonly sortType: EScoreQuerySort;
+    private readonly order: ESortOrder;
+
+    constructor(private readonly options: IScoreEvaluatorOptions<Q>) {
+        const query = options.query?.unwrapUnchecked();
+        const sort = options.sort ?? EScoreQuerySort.Default;
+        this.query = query?.data ?? null;
+        this.cleanedContent = query?.cleanedContent?.trim() || null;
+        this.sortType = sort === EScoreQuerySort.Default ? options.defaultSort : sort;
+        this.order = options.order ?? ESortOrder.Descending;
     }
 
     public get population(): EScorePopulation {
@@ -38,13 +47,13 @@ export class BaseScoreEvaluator<Q extends BaseScoreQueryDto = BaseScoreQueryDto>
     public filter<T extends Score>(scores: Array<T>): Array<T> {
         let filtered = scores;
 
-        if (this.gradeOption.some()) {
-            const grade = this.gradeOption.unwrap();
+        if (this.options.grade.some()) {
+            const grade = this.options.grade.unwrap();
             filtered = filtered.filter((score) => score.grade === grade);
         }
 
-        if (this.mods.some()) {
-            const modReq = this.mods.unwrap();
+        if (this.options.mods.some()) {
+            const modReq = this.options.mods.unwrap();
             const isNoMod = ModUtils.isNoMod(modReq.mods);
             const targetAcronyms = isNoMod ? [] : ModUtils.fromString(modReq.mods).map((m) => m.acronym);
 
@@ -98,9 +107,9 @@ export class BaseScoreEvaluator<Q extends BaseScoreQueryDto = BaseScoreQueryDto>
     }
 
     public index<T extends Score>(scores: Array<T>): Array<T> {
-        if (!this.indexOption.some()) return scores;
+        if (!this.options.index.some()) return scores;
 
-        const range = this.indexOption.unwrap();
+        const range = this.options.index.unwrap();
 
         if (range.exact !== undefined) {
             const exactIdx = range.exact - 1;
@@ -114,6 +123,8 @@ export class BaseScoreEvaluator<Q extends BaseScoreQueryDto = BaseScoreQueryDto>
     }
 
     public sort<T extends Score>(scores: Array<T>): Array<T> {
+        if (this.sortType === EScoreQuerySort.Default) return scores;
+
         return scores.sort((a, b) => {
             const valA = this.getSortValue(a);
             const valB = this.getSortValue(b);
@@ -174,8 +185,8 @@ export class BaseScoreEvaluator<Q extends BaseScoreQueryDto = BaseScoreQueryDto>
     protected partialDisplay(): Array<string> {
         const parts: Array<string> = [];
 
-        if (this.indexOption.some()) {
-            parts.push(`index${this.formatRange(this.indexOption.unwrap())}`);
+        if (this.options.index.some()) {
+            parts.push(`index${this.formatRange(this.options.index.unwrap())}`);
         }
 
         if (this.query) {
@@ -191,32 +202,29 @@ export class BaseScoreEvaluator<Q extends BaseScoreQueryDto = BaseScoreQueryDto>
 
     public display(count: number, suffix: string = "matching the filters:"): string | null {
         const queryParts = this.partialDisplay();
-        const isDefaultSort = this.sortType === EScoreQuerySort.PP && this.order === ESortOrder.Descending;
-
-        if (!this.mods.some() && queryParts.length === 0 && isDefaultSort) {
-            return null;
-        }
-
         const parts: Array<string> = [];
 
-        if (this.gradeOption.some()) {
-            parts.push(`Grade: \`${this.gradeOption.unwrap()}\``);
+        if (this.options.grade.some()) {
+            parts.push(`Grade: \`${this.options.grade.unwrap()}\``);
         }
 
-        if (this.mods.some()) {
-            const m = this.mods.unwrap();
+        if (this.options.mods.some()) {
+            const m = this.options.mods.unwrap();
             const typeStr = String(m.type).charAt(0).toUpperCase() + String(m.type).slice(1).toLowerCase();
             parts.push(`Mods: \`${typeStr} ${m.mods || "NM"}\``);
         }
 
-        const rawSort = String(this.sortType);
-        const sortStr =
-            rawSort.toLowerCase() === "pp" || rawSort.toLowerCase() === "ppfc"
-                ? rawSort.toUpperCase()
-                : rawSort.charAt(0).toUpperCase() + rawSort.slice(1).toLowerCase();
+        const isDefaultSort = this.sortType === this.options.defaultSort && this.order === ESortOrder.Descending;
+        if (this.sortType !== EScoreQuerySort.Default && !isDefaultSort) {
+            const rawSort = String(this.sortType);
+            const sortStr =
+                rawSort.toLowerCase() === "pp" || rawSort.toLowerCase() === "ppfc"
+                    ? rawSort.toUpperCase()
+                    : rawSort.charAt(0).toUpperCase() + rawSort.slice(1).toLowerCase();
 
-        const orderStr = this.order === ESortOrder.Descending ? "Desc" : "Asc";
-        parts.push(`Order: \`${sortStr} (${orderStr})\``);
+            const orderStr = this.order === ESortOrder.Descending ? "Desc" : "Asc";
+            parts.push(`Order: \`${sortStr} (${orderStr})\``);
+        }
 
         if (queryParts.length > 0) {
             let queryStr = queryParts.join(", ");
@@ -224,9 +232,11 @@ export class BaseScoreEvaluator<Q extends BaseScoreQueryDto = BaseScoreQueryDto>
             parts.push(`Query: \`${queryStr}\``);
         }
 
+        if (!parts.length) return null;
+
         let text = parts.join(" ~ ");
 
-        if (this.mods.some() || queryParts.length > 0) {
+        if (this.options.mods.some() || queryParts.length > 0) {
             text += `\nFound **${count}** ${DiscordFormatter.plural(count, "score")} ${suffix}`;
         }
 

@@ -66,13 +66,7 @@ export class AbstractOsuStatsScoresCommand extends AbstractOsuCommand {
 
     public async execute(ctx: CommandContext): Promise<void> {
         const target = await this.resolveTarget(ctx);
-        const [profile, guildConfig, userConfig] = await Promise.all([
-            this.osuService.user(target.query, target.mode, AdapterProvider.Bancho),
-
-            ctx.guild ? this.guildService.get(ctx.guild.id) : Promise.resolve(null),
-
-            this.userService.get(ctx.author.id),
-        ]);
+        const profile = await this.osuService.user(target.query, target.mode, AdapterProvider.Bancho);
 
         const rank = this.rank.unwrapOr({
             min: 1,
@@ -116,10 +110,6 @@ export class AbstractOsuStatsScoresCommand extends AbstractOsuCommand {
             );
         }
 
-        const pageSize = this.size.unwrapOr(
-            userConfig?.scoreListSize ?? guildConfig?.scoreListSize ?? EScoreListSize.Detailed,
-        );
-
         const data: OsuStatsScoresViewDto = {
             timestamp: Date.now(),
             authorID: ctx.author.id,
@@ -128,7 +118,7 @@ export class AbstractOsuStatsScoresCommand extends AbstractOsuCommand {
             page: 1,
             total: firstPage.total,
             apiPageSize: firstPage.scores.length,
-            pageSize,
+            pageSize: this.size.unwrapOr(target.scoreListSize),
             scores: [],
         };
 
