@@ -1,7 +1,7 @@
-import { ModType } from "@generated/adapter/mods";
+import { Grade, Status } from "@generated/adapter/types";
 
 /**
- * Coordinate system all existing scorepost layouts/assets were authored for.
+ * Output aspect ratio and reference resolution for stable scoreposts.
  */
 export const scorepostLogicalDimensions = {
     width: 1920,
@@ -106,244 +106,120 @@ export const stableScorepostModAssets: Readonly<Record<string, string>> = {
     SD: "selection-mod-suddendeath",
 };
 
+// The static scorepost uses Argon's 768-unit layout without the 50-unit navigation footer.
 export const lazerScorepostLayout = {
-    baseCenterX: 957,
-    baseTop: 0,
-
-    avatarX: 957,
-    avatarY: 95,
-    avatarWidth: 116,
-    avatarHeight: 116,
-    avatarRadius: 24,
-
-    usernameX: 957,
-    usernameY: 166,
-
-    statisticsCoverX: 957,
-    statisticsCoverY: 615,
-    statisticsCoverWidth: 520,
-    statisticsCoverHeight: 863,
-    statisticsCoverRadius: 24,
-
-    statsBaseX: 957,
-    statsBaseY: 885.5,
-
-    titleX: 958,
-    titleY: 214,
-
-    artistX: 958,
-    artistY: 239,
-
-    wheelX: 939.5,
-    wheelY: 458,
-    wheelWidth: 397,
-    wheelHeight: 362,
-
-    totalScoreX: 955,
-    totalScoreY: 689,
-
-    starRatingX: 936,
-    starRatingY: 747,
-    starRatingWidth: 87,
-    starRatingHeight: 27,
-
-    starIconX: 908,
-    starIconY: 747,
-    starIconSize: 13,
-
-    starRatingTextX: 950,
-    starRatingTextY: 747,
-
-    modeX: 1001,
-    modeY: 747,
-    modeSize: 28,
-
-    difficultyX: 958,
-    difficultyY: 775,
-
-    mapperX: 958,
-    mapperY: 796,
-
-    wrappedModsY: 775,
-    wrappedDifficultyY: 795,
-    wrappedMapperY: 814,
-
-    accuracyX: 794,
-    accuracyY: 866,
-
-    comboX: 904,
-    comboY: 866,
-
-    maximumComboX: 954,
-    maximumComboY: 871,
-
-    perfectX: 1015,
-    perfectY: 864,
-
-    ppX: 1124,
-    ppY: 866,
-
-    greatX: 772,
-    greatY: 919,
-
-    okX: 897,
-    okY: 919,
-
-    mehX: 1020,
-    mehY: 919,
-
-    missX: 1142,
-    missY: 919,
-
-    sliderTickX: 819,
-    sliderTickY: 974,
-
-    maximumSliderTickX: 855,
-    maximumSliderTickY: 979,
-
-    sliderEndX: 1065,
-    sliderEndY: 974,
-
-    maximumSliderEndX: 1103,
-    maximumSliderEndY: 979,
-
-    playedOnX: 953,
-    playedOnY: 1022,
+    height: 768 - 50,
+    shear: 0.2,
+    cornerRadius: 7,
+    beatmap: { width: 560, height: 150, difficultyHeight: 40 },
+    player: { top: 154, height: 60, avatarLeft: 150 },
+    score: { top: 226, width: 728, height: 115 },
+    grid: {
+        left: 20,
+        top: 354,
+        width: 610,
+        gap: 5,
+        modsHeight: 70,
+        main: { height: 70, marginBottom: 5, labelSize: 20, valueSize: 31, maximumSize: 17 },
+        hits: { height: 62, marginBottom: 15, labelSize: 17, valueSize: 28, maximumSize: 17 },
+        extra: { height: 54, marginBottom: 15, labelSize: 14, valueSize: 24, maximumSize: 14 },
+    },
+    rank: { size: 540, padding: 40, centerY: 334 },
 } as const;
-
-export interface IScorepostModStyle {
-    asset: string;
-    textColour: string;
-}
 
 export interface IScorepostColourStop {
     value: number;
     colour: string;
 }
 
+export interface IScorepostFont {
+    file: string;
+    family: string;
+}
+
 export const lazerScorepostConfig = {
-    baseCropTop: 37,
-    statisticsValueOffsetY: -9,
-    backgroundBlur: 3,
-    skeleton: {
-        top: 248,
-        width: 360,
-        height: 760,
-        gap: 24,
-        maximumPerSide: 2,
-    },
+    panelColour: "#1c2022",
     fonts: {
-        torusLight: "ScorepostTorusLight",
-        torusRegular: "ScorepostTorusRegular",
-        torusSemiBold: "ScorepostTorusSemiBold",
-        rubikBold: "ScorepostRubikBold",
-        fallback: "ScorepostFallback",
+        torusLight: { file: "TorusPro-Light.ttf", family: "ScorepostTorusLight" },
+        torusRegular: { file: "TorusPro-Regular.ttf", family: "ScorepostTorusRegular" },
+        torusSemiBold: { file: "TorusPro-SemiBold.ttf", family: "ScorepostTorusSemiBold" },
+        torusBold: { file: "TorusPro-Bold.ttf", family: "ScorepostTorusBold" },
+        fallback: { file: "RobotoSlab-Regular.ttf", family: "ScorepostFallback" },
+    } satisfies Record<string, IScorepostFont>,
+    statusColours: {
+        Ranked: "#b3ff66",
+        Approved: "#b3ff66",
+        Loved: "#ff66ab",
+        Qualified: "#66ccff",
+        Pending: "#ffd966",
+        WIP: "#ff9966",
+        Graveyard: "#000000",
+    } satisfies Record<Status, string>,
+    hitResults: [
+        { key: "great", label: "Great", colour: "#66ccff" },
+        { key: "ok", label: "Ok", colour: "#a4cf15" },
+        { key: "meh", label: "Meh", colour: "#ffcc22" },
+        { key: "miss", label: "Miss", colour: "#ff6666" },
+    ],
+    rankColours: {
+        SSH: "#b6b6b6",
+        SS: "#ffac12",
+        SH: "#848484",
+        S: "#ff7930",
+        A: "#66d80c",
+        B: "#0367ee",
+        C: "#c017df",
+        D: "#dd0011",
+        F: "#3f3f3f",
+    } satisfies Record<Grade, string>,
+    // Draw the start of D under SS, then the end of D over C so the round caps overlap in order.
+    accuracySegments: [
+        { start: 0, end: 0.35, colour: "#ff5a5a" },
+        { start: 0.99, end: 1, colour: "#de31ae" },
+        { start: 0.95, end: 0.99, colour: "#02b5c3" },
+        { start: 0.9, end: 0.95, colour: "#88da20" },
+        { start: 0.8, end: 0.9, colour: "#e3b130" },
+        { start: 0.7, end: 0.8, colour: "#ff8e5d" },
+        { start: 0.35, end: 0.7, colour: "#ff5a5a" },
+    ],
+    // Each row corresponds to a row of tiles in mods.png.
+    modIcons: {
+        tileWidth: 135,
+        tileHeight: 100,
+        tiles: new Map(
+            [
+                "EZ NF HT DC HR SD PF DT",
+                "NC HD TC FL BL ST AC TP",
+                "DA CL RD MR AL SG AT CN",
+                "RX AP SO TR WG SI GR DF",
+                "WU WD BR AD MU NS MG RP",
+                "AS FR BU SY DP BM TD SV2",
+                "SR SW CS FF MF NR FI CO",
+                "DS IN HO 1K 2K 3K 4K 5K",
+                "6K 7K 8K 9K 10K",
+            ].flatMap((row, y) => row.split(" ").map((acronym, x) => [acronym, { x, y }] as const)),
+        ),
     },
     starDifficultySpectrum: [
-        {
-            value: 0.1,
-            colour: "#aaaaaa",
-        },
-        {
-            value: 0.1,
-            colour: "#4290fb",
-        },
-        {
-            value: 1.25,
-            colour: "#4fc0ff",
-        },
-        {
-            value: 2,
-            colour: "#4fffd5",
-        },
-        {
-            value: 2.5,
-            colour: "#7cff4f",
-        },
-        {
-            value: 3.3,
-            colour: "#f6f05c",
-        },
-        {
-            value: 4.2,
-            colour: "#ff8068",
-        },
-        {
-            value: 4.9,
-            colour: "#ff4e6f",
-        },
-        {
-            value: 5.8,
-            colour: "#c645b8",
-        },
-        {
-            value: 6.7,
-            colour: "#6563de",
-        },
-        {
-            value: 7.7,
-            colour: "#18158e",
-        },
-        {
-            value: 9,
-            colour: "#000000",
-        },
-        {
-            value: 10,
-            colour: "#000000",
-        },
+        { value: 0.1, colour: "#aaaaaa" },
+        { value: 0.1, colour: "#4290fb" },
+        { value: 1.25, colour: "#4fc0ff" },
+        { value: 2, colour: "#4fffd5" },
+        { value: 2.5, colour: "#7cff4f" },
+        { value: 3.3, colour: "#f6f05c" },
+        { value: 4.2, colour: "#ff8068" },
+        { value: 4.9, colour: "#ff4e6f" },
+        { value: 5.8, colour: "#c645b8" },
+        { value: 6.7, colour: "#6563de" },
+        { value: 7.7, colour: "#18158e" },
+        { value: 9, colour: "#000000" },
+        { value: 10, colour: "#000000" },
     ] satisfies ReadonlyArray<IScorepostColourStop>,
     starDifficultyTextSpectrum: [
-        {
-            value: 9,
-            colour: "#f6f05c",
-        },
-        {
-            value: 9.9,
-            colour: "#ff8068",
-        },
-        {
-            value: 10.6,
-            colour: "#ff4e6f",
-        },
-        {
-            value: 11.5,
-            colour: "#c645b8",
-        },
-        {
-            value: 12.4,
-            colour: "#6563de",
-        },
+        { value: 9, colour: "#f6f05c" },
+        { value: 9.9, colour: "#ff8068" },
+        { value: 10.6, colour: "#ff4e6f" },
+        { value: 11.5, colour: "#c645b8" },
+        { value: 12.4, colour: "#6563de" },
     ] satisfies ReadonlyArray<IScorepostColourStop>,
 } as const;
-
-export const lazerScorepostModStyles: Readonly<Record<ModType, IScorepostModStyle>> = {
-    DifficultyIncrease: {
-        asset: "mod-di.png",
-        textColour: "#6B2E2E",
-    },
-    DifficultyReduction: {
-        asset: "mod-dr.png",
-        textColour: "#4C6B2E",
-    },
-    Automation: {
-        asset: "mod-au.png",
-        textColour: "#2E576B",
-    },
-    Conversion: {
-        asset: "mod-cv.png",
-        textColour: "#3D2E6B",
-    },
-    Fun: {
-        asset: "mod-fu.png",
-        textColour: "#6B2E49",
-    },
-    System: {
-        asset: "mod-sy.png",
-        textColour: "#6B5C2E",
-    },
-    Unknown: {
-        asset: "mod-sy.png",
-        textColour: "#6B5C2E",
-    },
-};

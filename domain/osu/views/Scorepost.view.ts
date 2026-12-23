@@ -18,6 +18,9 @@ export class ScorepostViewDto {
     declare client: EScorepostClient;
 
     @Expose()
+    declare perfectPP?: number;
+
+    @Expose()
     declare ur?: number | null;
 
     @Expose()

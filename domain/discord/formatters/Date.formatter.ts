@@ -17,6 +17,10 @@ export class DateFormatter {
         return dayjs(date);
     }
 
+    public static formatAtOffset(date: Date, offsetMinutes: number, pattern: string): string {
+        return dayjs.utc(date).add(offsetMinutes, "minute").format(pattern);
+    }
+
     // October 22nd 2017
     public static full(date?: Date | number | string): string {
         return DateFormatter.parse(date).format("MMMM Do YYYY");
