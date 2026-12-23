@@ -22,7 +22,7 @@ export class GraphRankCommand extends AbstractGraphRankCommand {}
 @Command({
     name: "taikographrank",
     description: "Shows a player's osu!taiko rank history.",
-    aliases: ["tgr", "grt"],
+    aliases: ["tgr", "grt", "trg", "rgt"],
     prefixOnly: true,
 })
 export class TaikoGraphRankCommand extends AbstractGraphRankCommand {
@@ -33,7 +33,7 @@ export class TaikoGraphRankCommand extends AbstractGraphRankCommand {
 @Command({
     name: "catchgraphrank",
     description: "Shows a player's osu!catch rank history.",
-    aliases: ["cgr", "grc"],
+    aliases: ["cgr", "grc", "crg", "rgc"],
     prefixOnly: true,
 })
 export class CatchGraphRankCommand extends AbstractGraphRankCommand {
@@ -44,7 +44,7 @@ export class CatchGraphRankCommand extends AbstractGraphRankCommand {
 @Command({
     name: "maniagraphrank",
     description: "Shows a player's osu!mania rank history.",
-    aliases: ["mgr", "grm"],
+    aliases: ["mgr", "grm", "mrg", "rgm"],
     prefixOnly: true,
 })
 export class ManiaGraphRankCommand extends AbstractGraphRankCommand {
