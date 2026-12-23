@@ -68,7 +68,7 @@ export abstract class AbstractScoreListCommand extends AbstractOsuCommand {
 
     public async execute(ctx: CommandContext): Promise<void> {
         const target = await this.resolveTarget(ctx);
-        
+
         const evaluator = new PopulatedScoreEvaluator({
             query: this.query,
             mods: this.mods,
