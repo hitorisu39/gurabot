@@ -11,13 +11,9 @@ import {
     IsString,
     Option,
 } from "@/core/decorators";
-import { OsuService } from "@/modules/osu/Osu.service";
 import { CommandOption, ECommandCategory, ICommandMods } from "@domain/core/Command";
-import { CalculatorService } from "@/modules/osu/calculator/Calculator.service";
-import { AdapterProvider } from "@generated/adapter/types";
 import { ModUtils } from "@generated/adapter/mods";
 import { BeatmapResolverService } from "@/modules/osu/BeatmapResolver.service";
-import { EApplicationError, Exception } from "@domain/core/Exception";
 import { MapViewDto } from "@domain/osu/views/Map.view";
 import { MapViewService } from "@/modules/osu/map/MapView.service";
 import { AbstractSessionCommand } from "@/commands/AbstractSessionCommand";
@@ -46,9 +42,7 @@ import { AbstractSessionCommand } from "@/commands/AbstractSessionCommand";
     aliases: ["m", "beatmap", "mapset"],
 })
 export class MapCommand extends AbstractSessionCommand {
-    @Import() declare private readonly osuService: OsuService;
     @Import() declare private readonly mapViewService: MapViewService;
-    @Import() declare private readonly calculatorService: CalculatorService;
     @Import() declare private readonly beatmapResolverService: BeatmapResolverService;
 
     @Option("map", "Specify a map url or id")
@@ -66,26 +60,17 @@ export class MapCommand extends AbstractSessionCommand {
     declare private readonly mods: CommandOption<ICommandMods>;
 
     public async execute(ctx: CommandContext): Promise<void> {
-        const resolved = await this.beatmapResolverService.resolveTargetWithVersion(
+        const { beatmapset, beatmapID } = await this.beatmapResolverService.resolveBeatmapsetWithVersion(
             ctx,
             this.map,
             this.version,
-            AdapterProvider.Bancho,
-            "lowest",
         );
-
-        if (!resolved.beatmapID || !resolved.beatmapsetID)
-            throw new Exception(EApplicationError.NOT_FOUND, "Could not resolve beatmap or mapset.");
-
-        const mapset = await this.osuService.beatmapset(resolved.beatmapsetID, AdapterProvider.Bancho, true);
-        if (!mapset || !mapset.beatmaps?.length)
-            throw new Exception(EApplicationError.NOT_FOUND, "Beatmapset not found or has no beatmaps.");
 
         const data: MapViewDto = {
             timestamp: Date.now(),
             authorID: ctx.author.id,
-            beatmapset: mapset,
-            beatmapID: resolved.beatmapID,
+            beatmapset,
+            beatmapID,
             mods: this.mods.some() ? ModUtils.fromString(this.mods.unwrap().mods) : [],
         };
 
