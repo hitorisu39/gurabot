@@ -66,31 +66,22 @@ export class MapViewService extends AbstractViewService<MapViewDto, boolean> {
         const attributes = difficulty.attributes;
         const beatmapAttributes = difficulty.beatmap;
 
+        const performanceAt = (accuracy: number) =>
+            this.calculatorService.performance(
+                map.id,
+                map.mode,
+                {
+                    score: { kind: ScoreStateKind.SIMULATION, accuracy },
+                    precalculatedDifficulty: attributes,
+                },
+                data.mods,
+            );
+
         const [pp100, pp99, pp97, pp95] = await Promise.all([
-            this.calculatorService.performance(
-                map.id,
-                map.mode,
-                { score: { kind: ScoreStateKind.SIMULATION, accuracy: 1 } },
-                data.mods,
-            ),
-            this.calculatorService.performance(
-                map.id,
-                map.mode,
-                { score: { kind: ScoreStateKind.SIMULATION, accuracy: 0.99 } },
-                data.mods,
-            ),
-            this.calculatorService.performance(
-                map.id,
-                map.mode,
-                { score: { kind: ScoreStateKind.SIMULATION, accuracy: 0.97 } },
-                data.mods,
-            ),
-            this.calculatorService.performance(
-                map.id,
-                map.mode,
-                { score: { kind: ScoreStateKind.SIMULATION, accuracy: 0.95 } },
-                data.mods,
-            ),
+            performanceAt(1),
+            performanceAt(0.99),
+            performanceAt(0.97),
+            performanceAt(0.95),
         ]);
 
         const bpm = BeatmapUtils.bpm(map.bpm, beatmapAttributes.clockRate);
