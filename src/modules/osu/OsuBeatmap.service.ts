@@ -6,6 +6,11 @@ import { CalculatorMapService } from "./calculator/CalculatorMap.service";
 import type { TRepository } from "@/core";
 import { plainToInstance } from "class-transformer";
 import type { IBeatmapsetSearchInput } from "@domain/osu/Adapter.dto";
+import {
+    getBeatmapCacheQueries,
+    getUpsertBeatmapsetQuery,
+    getUpsertMapsetCoversQuery,
+} from "./queries/OsuBeatmap.queries";
 
 export class OsuBeatmapService extends AbstractService {
     @Import() declare private readonly calculatorAttributesService: CalculatorAttributesService;
@@ -176,17 +181,10 @@ export class OsuBeatmapService extends AbstractService {
             return null;
         }
 
-        await this.upsertBeatmapset(apiData);
+        const beatmaps = apiData.beatmaps ?? [];
+        for (const beatmap of beatmaps) beatmap.beatmapsetID = id;
 
-        if (apiData.beatmaps?.length) {
-            const beatmapsToUpsert = apiData.beatmaps.map((beatmap) => {
-                beatmap.beatmapsetID = id;
-                return beatmap;
-            });
-
-            await this.upsertBeatmaps(beatmapsToUpsert);
-        }
-
+        await this.upsertBeatmaps(beatmaps, apiData);
         return apiData;
     }
 
@@ -365,122 +363,46 @@ export class OsuBeatmapService extends AbstractService {
 
     @Trace()
     private async upsertBeatmapset(data: Beatmapset, repository?: TRepository): Promise<void> {
-        const { covers, ...rest } = data;
         const repo = repository ?? this.repository;
+        const set = repo.beatmapset.upsert(getUpsertBeatmapsetQuery(data));
 
-        await repo.beatmapset.upsert({
-            where: {
-                id: rest.id,
-            },
-            create: {
-                ...rest,
-                beatmaps: undefined,
-                covers: covers
-                    ? {
-                          create: covers,
-                      }
-                    : undefined,
-            },
-            update: {
-                ...rest,
-                beatmaps: undefined,
-                covers: covers
-                    ? {
-                          upsert: {
-                              create: covers,
-                              update: covers,
-                          },
-                      }
-                    : undefined,
-            },
-        });
-    }
-
-    @Trace()
-    private async upsertBeatmaps(maps: Array<Beatmap>): Promise<void> {
-        if (maps.length === 0) {
+        if (!data.covers) {
+            await set;
             return;
         }
 
-        const uniqueSets = new Map<number, Beatmapset>();
+        const covers = repo.mapsetCovers.upsert(getUpsertMapsetCoversQuery(data.id, data.covers));
+        if (repository) {
+            await set;
+            await covers;
+        } else {
+            await this.repository.$transaction([set, covers]);
+        }
+    }
 
-        const uniqueOwners = new Map<
-            number,
-            {
-                id: number;
-                username: string;
-            }
-        >();
+    @Trace()
+    private async upsertBeatmaps(maps: ReadonlyArray<Beatmap>, beatmapset?: Beatmapset): Promise<void> {
+        const uniqueSets = new Map<number, Beatmapset>();
+        const uniqueMaps = new Map<number, Beatmap>();
 
         for (const map of maps) {
-            if (map.beatmapset) {
-                uniqueSets.set(map.beatmapset.id, map.beatmapset);
-            }
-
-            if (map.owners) {
-                for (const owner of map.owners) {
-                    uniqueOwners.set(owner.id, {
-                        id: owner.id,
-                        username: owner.username,
-                    });
-                }
-            }
+            if (map.beatmapset) uniqueSets.set(map.beatmapset.id, map.beatmapset);
+            uniqueMaps.set(map.id, map);
         }
-
-        // These records are a disposable API cache. Persist them in dependency
-        // order without pinning a connection for the entire batch; a later cache
-        // fill safely repairs any partial batch after a failed statement.
-        for (const owner of uniqueOwners.values()) {
-            await this.repository.beatmapOwner.upsert({
-                where: {
-                    id: owner.id,
-                },
-                create: owner,
-                update: {
-                    username: owner.username,
-                },
-            });
-        }
+        if (beatmapset) uniqueSets.set(beatmapset.id, beatmapset);
 
         for (const set of uniqueSets.values()) {
             await this.upsertBeatmapset(set);
         }
 
-        await this.invalidateChangedBeatmaps(maps);
+        // Lock rows in a consistent order when background fills overlap a mapset refresh.
+        const sorted = [...uniqueMaps.values()].sort((a, b) => a.id - b.id);
+        for (let i = 0; i < sorted.length; i += this.beatmapCacheWriteBatchSize) {
+            const batch = sorted.slice(i, i + this.beatmapCacheWriteBatchSize);
+            await this.invalidateChangedBeatmaps(batch);
 
-        for (const map of maps) {
-            const { owners, ...rest } = map;
-
-            const ownerConnect =
-                owners?.map((owner) => ({
-                    id: owner.id,
-                })) ?? [];
-
-            await this.repository.beatmap.upsert({
-                where: {
-                    id: rest.id,
-                },
-                create: {
-                    ...rest,
-                    beatmapset: undefined,
-                    owners:
-                        ownerConnect.length > 0
-                            ? {
-                                  connect: ownerConnect,
-                              }
-                            : undefined,
-                },
-                update: {
-                    ...rest,
-                    beatmapset: undefined,
-                    owners:
-                        ownerConnect.length > 0
-                            ? {
-                                  set: ownerConnect,
-                              }
-                            : undefined,
-                },
-            });
+            const queries = getBeatmapCacheQueries(batch);
+            await this.repository.$transaction(queries.map((query) => this.repository.$executeRaw(query)));
         }
     }
 

@@ -16,7 +16,7 @@ import { Message, RESTJSONErrorCodes } from "discord.js";
 import { ChannelService } from "../channel/Channel.service";
 import { MessageContext } from "@/core/discord/context/MessageContext";
 import { EApplicationError, Exception } from "@domain/core/Exception";
-import { AdapterProvider, Beatmap } from "@generated/adapter/types";
+import { AdapterProvider, Beatmap, Beatmapset } from "@generated/adapter/types";
 import { OsuService } from "./Osu.service";
 import { levenshtein } from "@domain/utils/utils";
 import { discordRegexAnyNumber } from "@domain/discord/configs/Discord.config";
@@ -136,9 +136,56 @@ export class BeatmapResolverService extends AbstractService {
         server: AdapterProvider = AdapterProvider.Bancho,
         fallback: "lowest" | "highest" = "highest",
     ): Promise<ResolvedBeatmapDto> {
+        const target = await this.resolveTarget(ctx, mapOption, server);
+        let beatmap = target.beatmap;
+
+        if (versionOption?.some() || !target.beatmapID) {
+            const mapset = await this.osuService.beatmapset(target.beatmapsetID, server, !versionOption?.some());
+            beatmap = this.selectDifficulty(mapset, versionOption, fallback);
+        } else if (!beatmap) {
+            beatmap = await this.osuService.beatmap(target.beatmapID, server);
+        }
+
+        if (!beatmap) {
+            throw new Exception(EApplicationError.NOT_FOUND, "Could not resolve beatmap.");
+        }
+
+        return {
+            beatmapID: beatmap.id,
+            beatmapsetID: beatmap.beatmapsetID ?? target.beatmapsetID,
+            beatmap,
+        };
+    }
+
+    public async resolveBeatmapsetWithVersion(
+        ctx: CommandContext,
+        mapOption?: CommandOption<string>,
+        versionOption?: CommandOption<string>,
+        server: AdapterProvider = AdapterProvider.Bancho,
+    ): Promise<{ beatmapset: Beatmapset; beatmapID: number }> {
+        const target = await this.resolveTarget(ctx, mapOption, server);
+        const beatmapset = await this.osuService.beatmapset(target.beatmapsetID, server, true);
+
+        if (!beatmapset?.beatmaps?.length) {
+            throw new Exception(EApplicationError.NOT_FOUND, "Beatmapset not found or has no beatmaps.");
+        }
+
+        const beatmapID =
+            versionOption?.some() || !target.beatmapID
+                ? this.selectDifficulty(beatmapset, versionOption, "lowest").id
+                : target.beatmapID;
+
+        return { beatmapset, beatmapID };
+    }
+
+    private async resolveTarget(
+        ctx: CommandContext,
+        mapOption: CommandOption<string> | undefined,
+        server: AdapterProvider,
+    ) {
         const stored = await this.resolveCommandTarget(ctx, mapOption);
 
-        let beatmapID = stored.beatmapID;
+        const beatmapID = stored.beatmapID;
         let beatmapsetID = stored.beatmapsetID;
         let beatmap: Beatmap | null = null;
 
@@ -156,71 +203,53 @@ export class BeatmapResolverService extends AbstractService {
             throw new Exception(EApplicationError.NOT_FOUND, "Could not determine beatmapset ID.");
         }
 
-        if (versionOption?.some()) {
-            const versionQuery = versionOption.unwrap().toLowerCase();
+        return { beatmapID, beatmapsetID, beatmap };
+    }
 
-            const mapset = await this.osuService.beatmapset(beatmapsetID, server);
-
-            if (!mapset?.beatmaps?.length) {
-                throw new Exception(EApplicationError.NOT_FOUND, "Beatmapset not found or has no beatmaps.");
-            }
-
-            const substringMatches = mapset.beatmaps.filter((candidate) =>
-                candidate.version.toLowerCase().includes(versionQuery),
-            );
-
-            const pool = substringMatches.length > 0 ? substringMatches : mapset.beatmaps;
-
-            let matchedMap = pool[0]!;
-            let minDistance = Number.POSITIVE_INFINITY;
-
-            for (const candidate of pool) {
-                const candidateVersion = candidate.version.toLowerCase();
-
-                let distance = levenshtein(candidateVersion, versionQuery);
-
-                if (candidateVersion.includes(versionQuery)) {
-                    distance -= 0.5;
-                }
-
-                if (distance < minDistance) {
-                    minDistance = distance;
-                    matchedMap = candidate;
-                }
-            }
-
-            beatmap = matchedMap;
-            beatmapID = matchedMap.id;
-            beatmapsetID = matchedMap.beatmapsetID ?? beatmapsetID;
-        } else if (!beatmapID) {
-            const mapset = await this.osuService.beatmapset(beatmapsetID, server, true);
-
-            if (!mapset?.beatmaps?.length) {
-                throw new Exception(EApplicationError.NOT_FOUND, "Beatmapset not found or has no beatmaps.");
-            }
-
-            const orderedMaps = [...mapset.beatmaps].sort((a, b) =>
-                fallback === "highest" ? b.difficulty - a.difficulty : a.difficulty - b.difficulty,
-            );
-
-            beatmap = orderedMaps[0]!;
-            beatmapID = beatmap.id;
-            beatmapsetID = beatmap.beatmapsetID ?? beatmapsetID;
+    private selectDifficulty(
+        mapset: Beatmapset | null,
+        versionOption: CommandOption<string> | undefined,
+        fallback: "lowest" | "highest",
+    ): Beatmap {
+        const beatmaps = mapset?.beatmaps;
+        if (!beatmaps?.length) {
+            throw new Exception(EApplicationError.NOT_FOUND, "Beatmapset not found or has no beatmaps.");
         }
 
-        if (!beatmap && beatmapID) {
-            beatmap = await this.osuService.beatmap(beatmapID, server);
+        if (!versionOption?.some()) {
+            return beatmaps.reduce((selected, candidate) => {
+                const better =
+                    fallback === "highest"
+                        ? candidate.difficulty > selected.difficulty
+                        : candidate.difficulty < selected.difficulty;
+                return better ? candidate : selected;
+            });
         }
 
-        if (!beatmap) {
-            throw new Exception(EApplicationError.NOT_FOUND, "Could not resolve beatmap.");
+        const versionQuery = versionOption.unwrap().toLowerCase();
+        const substringMatches = beatmaps.filter((candidate) => candidate.version.toLowerCase().includes(versionQuery));
+
+        const pool = substringMatches.length > 0 ? substringMatches : beatmaps;
+
+        let matchedMap = pool[0]!;
+        let minDistance = Number.POSITIVE_INFINITY;
+
+        for (const candidate of pool) {
+            const candidateVersion = candidate.version.toLowerCase();
+
+            let distance = levenshtein(candidateVersion, versionQuery);
+
+            if (candidateVersion.includes(versionQuery)) {
+                distance -= 0.5;
+            }
+
+            if (distance < minDistance) {
+                minDistance = distance;
+                matchedMap = candidate;
+            }
         }
 
-        return {
-            beatmapID: beatmap.id,
-            beatmapsetID: beatmap.beatmapsetID ?? beatmapsetID,
-            beatmap,
-        };
+        return matchedMap;
     }
 
     private extractOrdrLink(text: string): string | null {
