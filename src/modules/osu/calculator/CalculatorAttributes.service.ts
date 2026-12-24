@@ -4,23 +4,43 @@ import { IDifficultyCalculationResponse, TDifficultyAttributes, toCalculatorMods
 import { Import } from "@/core/decorators";
 import { CalculatorMapService } from "./CalculatorMap.service";
 import { ModUtils, ParsedMod } from "@generated/adapter/mods";
-import type {
-    StandardDifficultyAttributes,
-    TaikoDifficultyAttributes,
-    CatchDifficultyAttributes,
-    ManiaDifficultyAttributes,
-} from "@generated/prisma/client";
+import type { BeatmapAttributes } from "@generated/calculator/calculator";
+import {
+    getDeleteDifficultyAttributesQuery,
+    getDifficultyAttributesQuery,
+    getManyDifficultyAttributesQuery,
+    getSaveCatchDifficultyQuery,
+    getSaveManiaDifficultyQuery,
+    getSaveStandardDifficultyQuery,
+    getSaveTaikoDifficultyQuery,
+} from "@/modules/osu/queries/CalculatorAttributes.queries";
 
-type TCachedDifficultyAttributes =
-    | StandardDifficultyAttributes
-    | TaikoDifficultyAttributes
-    | CatchDifficultyAttributes
-    | ManiaDifficultyAttributes;
+interface ICachedDifficultyRecord extends BeatmapAttributes {
+    beatmapID: number;
+    mods: string;
+    custom: boolean;
+    starRating: number;
+    maxCombo: number;
+    createdAt: Date;
+    updatedAt: Date;
+}
 
 export class CalculatorAttributesService extends AbstractService {
     @Import() declare private readonly calculatorMapService: CalculatorMapService;
 
     //#region API
+
+    public async invalidate(beatmapIDs: Array<number>): Promise<void> {
+        if (!beatmapIDs.length) return;
+
+        const query = getDeleteDifficultyAttributesQuery(beatmapIDs);
+        await this.repository.$transaction([
+            this.repository.standardDifficultyAttributes.deleteMany(query),
+            this.repository.taikoDifficultyAttributes.deleteMany(query),
+            this.repository.catchDifficultyAttributes.deleteMany(query),
+            this.repository.maniaDifficultyAttributes.deleteMany(query),
+        ]);
+    }
 
     public async get<M extends GameMode>(
         beatmapID: number,
@@ -184,27 +204,22 @@ export class CalculatorAttributesService extends AbstractService {
         mode: M,
         mods: string,
     ): Promise<IDifficultyCalculationResponse<M> | null> {
-        const where = {
-            beatmapID_mods: {
-                beatmapID,
-                mods,
-            },
-        };
+        const query = getDifficultyAttributesQuery(beatmapID, mods);
 
-        let result: TCachedDifficultyAttributes | null;
+        let result: ICachedDifficultyRecord | null;
 
         switch (mode) {
             case GameMode.Standard:
-                result = await this.repository.standardDifficultyAttributes.findUnique({ where });
+                result = await this.repository.standardDifficultyAttributes.findUnique(query);
                 break;
             case GameMode.Taiko:
-                result = await this.repository.taikoDifficultyAttributes.findUnique({ where });
+                result = await this.repository.taikoDifficultyAttributes.findUnique(query);
                 break;
             case GameMode.Catch:
-                result = await this.repository.catchDifficultyAttributes.findUnique({ where });
+                result = await this.repository.catchDifficultyAttributes.findUnique(query);
                 break;
             case GameMode.Mania:
-                result = await this.repository.maniaDifficultyAttributes.findUnique({ where });
+                result = await this.repository.maniaDifficultyAttributes.findUnique(query);
                 break;
             default:
                 return null;
@@ -221,21 +236,21 @@ export class CalculatorAttributesService extends AbstractService {
         mode: M,
         requests: Array<{ beatmapID: number; mods: string }>,
     ): Promise<Map<string, IDifficultyCalculationResponse<M>>> {
-        const where = { OR: requests };
-        let results: Array<TCachedDifficultyAttributes>;
+        const query = getManyDifficultyAttributesQuery(requests);
+        let results: Array<ICachedDifficultyRecord>;
 
         switch (mode) {
             case GameMode.Standard:
-                results = await this.repository.standardDifficultyAttributes.findMany({ where });
+                results = await this.repository.standardDifficultyAttributes.findMany(query);
                 break;
             case GameMode.Taiko:
-                results = await this.repository.taikoDifficultyAttributes.findMany({ where });
+                results = await this.repository.taikoDifficultyAttributes.findMany(query);
                 break;
             case GameMode.Catch:
-                results = await this.repository.catchDifficultyAttributes.findMany({ where });
+                results = await this.repository.catchDifficultyAttributes.findMany(query);
                 break;
             case GameMode.Mania:
-                results = await this.repository.maniaDifficultyAttributes.findMany({ where });
+                results = await this.repository.maniaDifficultyAttributes.findMany(query);
                 break;
             default:
                 return new Map();
@@ -246,7 +261,7 @@ export class CalculatorAttributesService extends AbstractService {
         );
     }
 
-    private fromDatabase<M extends GameMode>(result: TCachedDifficultyAttributes): IDifficultyCalculationResponse<M> {
+    private fromDatabase<M extends GameMode>(result: ICachedDifficultyRecord): IDifficultyCalculationResponse<M> {
         const {
             beatmapID: _beatmapID,
             mods: _mods,
@@ -282,55 +297,20 @@ export class CalculatorAttributesService extends AbstractService {
         difficulty: IDifficultyCalculationResponse<M>,
         custom: boolean,
     ): Promise<void> {
-        const where = {
-            beatmapID_mods: {
-                beatmapID,
-                mods,
-            },
-        };
-
-        const data = {
-            beatmapID,
-            mods,
-            custom,
-
-            ...difficulty.attributes,
-
-            ar: difficulty.beatmap.ar,
-            od: difficulty.beatmap.od,
-            cs: difficulty.beatmap.cs,
-            hp: difficulty.beatmap.hp,
-            clockRate: difficulty.beatmap.clockRate,
-        };
+        const input = { beatmapID, mods, custom, difficulty };
 
         switch (mode) {
             case GameMode.Standard:
-                await this.repository.standardDifficultyAttributes.upsert({
-                    where,
-                    update: {},
-                    create: data as any,
-                });
+                await this.repository.standardDifficultyAttributes.upsert(getSaveStandardDifficultyQuery(input));
                 break;
             case GameMode.Taiko:
-                await this.repository.taikoDifficultyAttributes.upsert({
-                    where,
-                    update: {},
-                    create: data as any,
-                });
+                await this.repository.taikoDifficultyAttributes.upsert(getSaveTaikoDifficultyQuery(input));
                 break;
             case GameMode.Catch:
-                await this.repository.catchDifficultyAttributes.upsert({
-                    where,
-                    update: {},
-                    create: data as any,
-                });
+                await this.repository.catchDifficultyAttributes.upsert(getSaveCatchDifficultyQuery(input));
                 break;
             case GameMode.Mania:
-                await this.repository.maniaDifficultyAttributes.upsert({
-                    where,
-                    update: {},
-                    create: data as any,
-                });
+                await this.repository.maniaDifficultyAttributes.upsert(getSaveManiaDifficultyQuery(input));
                 break;
         }
     }

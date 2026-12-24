@@ -1,14 +1,15 @@
 import { AbstractService } from "@/core/framework/AbstractService";
 import { AdapterProvider, Beatmap, BeatmapPlaycount, BeatmapSearchResult, Beatmapset } from "@generated/adapter/types";
 import { Import, Trace } from "@/core/decorators";
+import { CalculatorAttributesService } from "./calculator/CalculatorAttributes.service";
 import { CalculatorMapService } from "./calculator/CalculatorMap.service";
 import type { TRepository } from "@/core";
 import { plainToInstance } from "class-transformer";
 import type { IBeatmapsetSearchInput } from "@domain/osu/Adapter.dto";
 
 export class OsuBeatmapService extends AbstractService {
-    @Import()
-    declare private readonly calculatorMapService: CalculatorMapService;
+    @Import() declare private readonly calculatorAttributesService: CalculatorAttributesService;
+    @Import() declare private readonly calculatorMapService: CalculatorMapService;
 
     /**
      * Maximum number of beatmaps requested from osu! in a single API request.
@@ -72,6 +73,7 @@ export class OsuBeatmapService extends AbstractService {
             return null;
         }
 
+        if (bypassCache) await this.invalidateChangedBeatmaps([apiData]);
         await this.upsertBeatmap(apiData);
         return apiData;
     }
@@ -172,24 +174,6 @@ export class OsuBeatmapService extends AbstractService {
         const apiData = await this.adapter[provider].beatmapset({ id });
         if (!apiData) {
             return null;
-        }
-
-        if (bypassCache && apiData.beatmaps) {
-            const cachedMaps = await this.repository.beatmap.findMany({
-                where: {
-                    beatmapsetID: id,
-                },
-            });
-
-            const cachedChecksums = new Map(cachedMaps.map((map) => [map.id, map.checksum]));
-
-            for (const apiMap of apiData.beatmaps) {
-                const cachedChecksum = cachedChecksums.get(apiMap.id);
-
-                if (cachedChecksum && cachedChecksum !== apiMap.checksum) {
-                    this.calculatorMapService.delete(apiMap.id);
-                }
-            }
         }
 
         await this.upsertBeatmapset(apiData);
@@ -365,6 +349,20 @@ export class OsuBeatmapService extends AbstractService {
         }
     }
 
+    private async invalidateChangedBeatmaps(maps: ReadonlyArray<Beatmap>): Promise<void> {
+        const checksums = new Map(maps.map((map) => [map.id, map.checksum]));
+        const cached = await this.repository.beatmap.findMany({
+            where: { id: { in: [...checksums.keys()] } },
+            select: { id: true, checksum: true },
+        });
+
+        const changedIDs = cached.filter((map) => map.checksum !== checksums.get(map.id)).map((map) => map.id);
+        if (!changedIDs.length) return;
+
+        for (const id of changedIDs) this.calculatorMapService.delete(id);
+        await this.calculatorAttributesService.invalidate(changedIDs);
+    }
+
     @Trace()
     private async upsertBeatmapset(data: Beatmapset, repository?: TRepository): Promise<void> {
         const { covers, ...rest } = data;
@@ -447,6 +445,8 @@ export class OsuBeatmapService extends AbstractService {
         for (const set of uniqueSets.values()) {
             await this.upsertBeatmapset(set);
         }
+
+        await this.invalidateChangedBeatmaps(maps);
 
         for (const map of maps) {
             const { owners, ...rest } = map;
