@@ -213,14 +213,7 @@ export class LazerScorepostRendererService extends AbstractService {
         const rating = score.fullDifficulty.starRating;
         const { background, text, accent } = this.getStarRatingStyle(rating);
         this.drawTintedIcon(ctx, mode, 10, 111, 24, accent);
-        ctx.beginPath();
-        ctx.roundRect(39, 111, 63, 24, 12);
-        ctx.fillStyle = background;
-        ctx.fill();
-        this.drawTintedIcon(ctx, star, 48, 118, 10, text);
-        ctx.fillStyle = text;
-        ctx.font = this.font(16, lazerScorepostConfig.fonts.torusBold);
-        ctx.fillText(MapFormatter.stars(rating, false, false), 63, 129, 34);
+        const difficultyLeft = this.drawStarRating(ctx, star, rating, background, text);
 
         ctx.fillStyle = accent;
         const mapper = score.beatmapset.creator;
@@ -231,11 +224,11 @@ export class LazerScorepostRendererService extends AbstractService {
         const byWidth = ctx.measureText(by).width;
         ctx.font = mapperFont;
         const mapperWidth = Math.min(148, ctx.measureText(mapper).width);
-        const difficultyWidth = 398 - byWidth - mapperWidth;
+        const difficultyWidth = lazerScorepostLayout.beatmap.difficultyRight - difficultyLeft - byWidth - mapperWidth;
         const end = this.fitText(
             ctx,
             score.beatmap.version,
-            109,
+            difficultyLeft,
             129,
             difficultyWidth,
             21,
@@ -245,6 +238,40 @@ export class LazerScorepostRendererService extends AbstractService {
         ctx.fillText(by, end, 129);
         ctx.font = mapperFont;
         ctx.fillText(mapper, end + byWidth, 129, 148);
+    }
+
+    private drawStarRating(
+        ctx: CanvasRenderingContext2D,
+        icon: Image,
+        rating: number,
+        background: string,
+        text: string,
+    ): number {
+        const badge = lazerScorepostLayout.starRating;
+        const { height, iconSize, padding } = badge;
+        const label = MapFormatter.stars(rating, false, false);
+
+        ctx.save();
+        ctx.translate(badge.left, badge.top);
+        ctx.scale(badge.scale, badge.scale);
+        ctx.font = this.font(badge.fontSize, lazerScorepostConfig.fonts.torusBold);
+
+        const textWidth = ctx.measureText(label).width;
+        const columnWidth = Math.max(badge.minTextWidth, textWidth);
+        const textLeft = padding + iconSize + badge.gap;
+        const width = textLeft + columnWidth + padding;
+
+        ctx.beginPath();
+        ctx.roundRect(0, 0, width, height, height / 2);
+        ctx.fillStyle = background;
+        ctx.fill();
+        this.drawTintedIcon(ctx, icon, padding, (height - iconSize) / 2, iconSize, text);
+
+        ctx.fillStyle = text;
+        ctx.fillText(label, textLeft + (columnWidth - textWidth) / 2, 14);
+        ctx.restore();
+
+        return badge.left + (width + badge.marginRight) * badge.scale;
     }
 
     private drawPlayer(
